@@ -1,0 +1,32 @@
+# Interview AI — Backend Dependencies (Module 1)
+fastapi==0.111.0
+uvicorn[standard]==0.30.1
+websockets==12.0
+
+# Computer Vision
+mediapipe==0.10.33
+opencv-python-headless==4.9.0.80
+numpy==1.26.4
+
+# Module 3
+openai-whisper==20231117
+librosa==0.10.2
+sounddevice==0.4.7
+soundfile==0.12.1
+
+# Database (Module 4)
+sqlalchemy==2.0.30
+aiomysql==0.2.0
+PyMySQL==1.1.1
+alembic==1.13.1
+
+# Module 2+ (included for completeness)
+deepface==0.0.93
+librosa==0.10.2
+anthropic>=0.28.0
+openai-whisper==20231117
+
+# Utils
+python-dotenv==1.0.1
+pydantic==2.7.1
+pydantic-settings==2.2.1

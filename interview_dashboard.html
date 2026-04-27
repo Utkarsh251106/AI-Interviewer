@@ -1,0 +1,1658 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Interview AI — Dashboard</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500&family=Syne:wght@400;700;800&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+  :root {
+    --bg:      #0a0c10;
+    --bg2:     #111418;
+    --bg3:     #181c23;
+    --border:  #1e2530;
+    --border2: #2a3340;
+    --text:    #c8d0dc;
+    --text2:   #6b7a8d;
+    --text3:   #3d4a5c;
+    --accent:  #00e5ff;
+    --good:    #00c896;
+    --warn:    #f5a623;
+    --bad:     #ff4757;
+    --mono:    'JetBrains Mono', monospace;
+    --sans:    'Syne', sans-serif;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--mono);
+    font-size: 13px;
+    min-height: 100vh;
+  }
+
+  /* ── Screens ──────────────────────────────────────────────────────────────── */
+  .screen { display: none; min-height: 100vh; }
+  .screen.active { display: flex; flex-direction: column; }
+
+  /* ── Header ───────────────────────────────────────────────────────────────── */
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 14px 28px;
+    border-bottom: 1px solid var(--border);
+    background: var(--bg);
+    position: sticky;
+    top: 0;
+    z-index: 100;
+  }
+
+  .logo {
+    font-family: var(--sans);
+    font-weight: 800;
+    font-size: 17px;
+    color: #fff;
+  }
+  .logo span { color: var(--accent); }
+
+  .ws-pill {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 11px;
+    color: var(--text2);
+    border: 1px solid var(--border2);
+    padding: 4px 10px;
+    border-radius: 20px;
+  }
+  .ws-dot {
+    width: 7px; height: 7px;
+    border-radius: 50%;
+    background: var(--text3);
+    transition: background 0.3s;
+  }
+  .ws-dot.connected  { background: var(--good); box-shadow: 0 0 6px var(--good); }
+  .ws-dot.connecting { background: var(--warn); animation: blink 1s infinite; }
+  .ws-dot.error      { background: var(--bad); }
+  @keyframes blink { 0%,100%{opacity:1} 50%{opacity:0.3} }
+
+  /* ── Setup screen ─────────────────────────────────────────────────────────── */
+  #screen-setup {
+    align-items: center;
+    justify-content: center;
+    padding: 40px 20px;
+  }
+
+  .setup-card {
+    background: var(--bg2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 40px;
+    width: 100%;
+    max-width: 520px;
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+  }
+
+  .setup-title {
+    font-family: var(--sans);
+    font-size: 24px;
+    font-weight: 800;
+    color: #fff;
+  }
+  .setup-title span { color: var(--accent); }
+
+  .form-group {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .form-label {
+    font-size: 10px;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    color: var(--text2);
+  }
+
+  .form-input, .form-select {
+    background: var(--bg3);
+    border: 1px solid var(--border2);
+    border-radius: 4px;
+    padding: 10px 12px;
+    color: var(--text);
+    font-family: var(--mono);
+    font-size: 13px;
+    outline: none;
+    transition: border-color 0.2s;
+    width: 100%;
+  }
+  .form-input:focus, .form-select:focus {
+    border-color: var(--accent);
+  }
+  .form-select option { background: var(--bg3); }
+
+  .form-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 14px;
+  }
+
+  .btn-start-session {
+    background: var(--accent);
+    color: #000;
+    border: none;
+    border-radius: 4px;
+    padding: 14px;
+    font-family: var(--sans);
+    font-size: 15px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background 0.2s;
+    letter-spacing: 0.5px;
+  }
+  .btn-start-session:hover { background: #33eeff; }
+  .btn-start-session:disabled { opacity: 0.4; cursor: not-allowed; }
+
+  /* ── Interview screen ─────────────────────────────────────────────────────── */
+  #screen-interview {
+    flex-direction: column;
+  }
+
+  .interview-grid {
+    display: grid;
+    grid-template-columns: 1fr 360px;
+    gap: 1px;
+    background: var(--border);
+    flex: 1;
+  }
+
+  /* Left panel */
+  .left-panel {
+    background: var(--bg);
+    padding: 20px 24px;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+  }
+
+  /* Camera */
+  .camera-wrap {
+    position: relative;
+    background: #000;
+    border: 1px solid var(--border2);
+    border-radius: 4px;
+    overflow: hidden;
+    aspect-ratio: 4/3;
+  }
+
+  #video-feed {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    transform: scaleX(-1);
+    display: block;
+  }
+
+  .cam-overlay {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+  }
+
+  .corner {
+    position: absolute;
+    width: 18px; height: 18px;
+    border-color: var(--accent);
+    border-style: solid;
+    opacity: 0.5;
+  }
+  .corner.tl { top:8px; left:8px;   border-width: 2px 0 0 2px; }
+  .corner.tr { top:8px; right:8px;  border-width: 2px 2px 0 0; }
+  .corner.bl { bottom:8px; left:8px;  border-width: 0 0 2px 2px; }
+  .corner.br { bottom:8px; right:8px; border-width: 0 2px 2px 0; }
+
+  .scan { position:absolute; left:0; right:0; height:1px;
+    background: linear-gradient(90deg,transparent,var(--accent),transparent);
+    opacity:0.3; animation: scan 3s linear infinite; }
+  @keyframes scan { 0%{top:0} 100%{top:100%} }
+
+  #gaze-dot {
+    position: absolute;
+    width: 12px; height: 12px;
+    border-radius: 50%;
+    border: 2px solid var(--accent);
+    transform: translate(-50%,-50%);
+    left: 50%; top: 50%;
+    transition: left 0.1s, top 0.1s;
+    pointer-events: none;
+  }
+  #gaze-dot.off { border-color: var(--bad); }
+
+  .cam-badge {
+    position: absolute;
+    bottom: 8px; right: 8px;
+    font-size: 10px;
+    color: var(--text2);
+    background: rgba(10,12,16,0.8);
+    padding: 2px 6px;
+    border-radius: 2px;
+  }
+
+  /* Question card */
+  .question-card {
+    background: var(--bg2);
+    border: 1px solid var(--border);
+    border-left: 3px solid var(--accent);
+    border-radius: 4px;
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .q-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .q-counter {
+    font-size: 10px;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    color: var(--text3);
+  }
+
+  .q-category {
+    font-size: 10px;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    padding: 3px 8px;
+    border-radius: 2px;
+    border: 1px solid var(--border2);
+    color: var(--text2);
+  }
+  .q-category.technical    { border-color: var(--accent); color: var(--accent); }
+  .q-category.behavioural  { border-color: var(--good);   color: var(--good); }
+  .q-category.situational  { border-color: var(--warn);   color: var(--warn); }
+  .q-category.motivational { border-color: #a78bfa;       color: #a78bfa; }
+
+  .q-text {
+    font-family: var(--sans);
+    font-size: 16px;
+    font-weight: 400;
+    color: #fff;
+    line-height: 1.6;
+  }
+
+  .q-timer {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .timer-track {
+    flex: 1;
+    height: 3px;
+    background: var(--border2);
+    border-radius: 2px;
+    overflow: hidden;
+  }
+  .timer-fill {
+    height: 100%;
+    background: var(--good);
+    border-radius: 2px;
+    transition: width 1s linear, background 0.5s;
+    width: 100%;
+  }
+  .timer-fill.warn { background: var(--warn); }
+  .timer-fill.bad  { background: var(--bad); }
+
+  .timer-val {
+    font-size: 12px;
+    color: var(--text2);
+    min-width: 38px;
+    text-align: right;
+  }
+
+  /* Transcript */
+  .transcript-box {
+    background: var(--bg2);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 14px;
+    min-height: 80px;
+    max-height: 120px;
+    overflow-y: auto;
+    font-size: 13px;
+    color: var(--text);
+    line-height: 1.7;
+    scrollbar-width: thin;
+    scrollbar-color: var(--border2) transparent;
+  }
+
+  .transcript-placeholder {
+    color: var(--text3);
+    font-style: italic;
+  }
+
+  /* Interview controls */
+  .interview-controls {
+    display: flex;
+    gap: 10px;
+  }
+
+  .btn {
+    font-family: var(--mono);
+    font-size: 12px;
+    padding: 10px 18px;
+    border-radius: 3px;
+    cursor: pointer;
+    border: 1px solid transparent;
+    transition: all 0.15s;
+    letter-spacing: 0.3px;
+  }
+
+  .btn-next {
+    background: var(--accent);
+    color: #000;
+    font-weight: 500;
+    flex: 1;
+  }
+  .btn-next:hover { background: #33eeff; }
+  .btn-next:disabled { opacity: 0.4; cursor: not-allowed; }
+
+  .btn-end {
+    background: transparent;
+    color: var(--bad);
+    border-color: var(--bad);
+  }
+  .btn-end:hover { background: rgba(255,71,87,0.1); }
+
+  /* Right panel */
+  .right-panel {
+    background: var(--bg);
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    overflow-y: auto;
+  }
+
+  .panel-label {
+    font-size: 10px;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    color: var(--text3);
+    margin-bottom: 2px;
+  }
+
+  /* Emotion display */
+  .emotion-display {
+    background: var(--bg2);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .emotion-main {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+  }
+
+  .emotion-name {
+    font-family: var(--sans);
+    font-size: 20px;
+    font-weight: 700;
+    color: #fff;
+    text-transform: capitalize;
+    transition: color 0.3s;
+  }
+
+  .emotion-conf {
+    font-size: 11px;
+    color: var(--text2);
+  }
+
+  .emotion-bars {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .emo-bar-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .emo-bar-label {
+    font-size: 10px;
+    color: var(--text2);
+    width: 55px;
+    text-transform: capitalize;
+  }
+
+  .emo-bar-track {
+    flex: 1;
+    height: 3px;
+    background: var(--border2);
+    border-radius: 2px;
+    overflow: hidden;
+  }
+
+  .emo-bar-fill {
+    height: 100%;
+    border-radius: 2px;
+    transition: width 0.3s ease;
+  }
+
+  .emo-bar-val {
+    font-size: 10px;
+    color: var(--text3);
+    width: 28px;
+    text-align: right;
+  }
+
+  /* CV metrics */
+  .cv-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+
+  .cv-card {
+    background: var(--bg2);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    transition: border-color 0.3s;
+  }
+  .cv-card.good { border-color: var(--good); }
+  .cv-card.warn { border-color: var(--warn); }
+  .cv-card.bad  { border-color: var(--bad); }
+
+  .cv-card-label {
+    font-size: 10px;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    color: var(--text3);
+  }
+
+  .cv-card-val {
+    font-size: 15px;
+    font-weight: 500;
+    color: var(--text);
+    transition: color 0.3s;
+  }
+  .cv-card.good .cv-card-val { color: var(--good); }
+  .cv-card.warn .cv-card-val { color: var(--warn); }
+  .cv-card.bad  .cv-card-val { color: var(--bad); }
+
+  /* Vocal metrics */
+  .vocal-grid {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .vocal-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 8px 0;
+    border-bottom: 1px solid var(--border);
+  }
+  .vocal-row:last-child { border-bottom: none; }
+
+  .vocal-label { font-size: 11px; color: var(--text2); }
+  .vocal-val   { font-size: 12px; color: var(--text); font-weight: 500; }
+
+  /* Score history */
+  .score-history {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .score-item {
+    background: var(--bg2);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 10px 12px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    animation: fadeIn 0.3s ease;
+  }
+  @keyframes fadeIn { from { opacity:0; transform: translateY(-6px); } }
+
+  .score-q {
+    font-size: 11px;
+    color: var(--text2);
+    flex: 1;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .score-badge {
+    font-size: 12px;
+    font-weight: 500;
+    padding: 3px 8px;
+    border-radius: 3px;
+    min-width: 42px;
+    text-align: center;
+  }
+  .score-badge.good { background: rgba(0,200,150,0.15); color: var(--good); }
+  .score-badge.warn { background: rgba(245,166,35,0.15); color: var(--warn); }
+  .score-badge.bad  { background: rgba(255,71,87,0.15);  color: var(--bad); }
+
+  /* ── Report screen ────────────────────────────────────────────────────────── */
+  #screen-report {
+    padding: 32px;
+    align-items: center;
+  }
+
+  .report-wrap {
+    width: 100%;
+    max-width: 900px;
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+  }
+
+  .report-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 20px;
+  }
+
+  .report-title {
+    font-family: var(--sans);
+    font-size: 28px;
+    font-weight: 800;
+    color: #fff;
+  }
+
+  .recommendation-badge {
+    font-family: var(--sans);
+    font-size: 13px;
+    font-weight: 700;
+    padding: 8px 18px;
+    border-radius: 4px;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+  }
+  .recommendation-badge.recommended    { background: rgba(0,200,150,0.15); color: var(--good); border: 1px solid var(--good); }
+  .recommendation-badge.consider       { background: rgba(245,166,35,0.15); color: var(--warn); border: 1px solid var(--warn); }
+  .recommendation-badge.not_recommended { background: rgba(255,71,87,0.15);  color: var(--bad);  border: 1px solid var(--bad); }
+
+  .report-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+  }
+
+  .report-card {
+    background: var(--bg2);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 20px;
+  }
+
+  .report-card-title {
+    font-size: 10px;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    color: var(--text3);
+    margin-bottom: 14px;
+  }
+
+  .score-chart-wrap {
+    position: relative;
+    height: 220px;
+  }
+
+  .score-bars {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .score-bar-row {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .score-bar-header {
+    display: flex;
+    justify-content: space-between;
+    font-size: 11px;
+  }
+
+  .score-bar-label { color: var(--text2); }
+  .score-bar-val   { color: var(--text); font-weight: 500; }
+
+  .score-bar-track {
+    height: 6px;
+    background: var(--border2);
+    border-radius: 3px;
+    overflow: hidden;
+  }
+
+  .score-bar-fill {
+    height: 100%;
+    border-radius: 3px;
+    transition: width 1s ease;
+  }
+
+  .report-text {
+    font-size: 13px;
+    color: var(--text);
+    line-height: 1.8;
+  }
+
+  .overall-score-display {
+    text-align: center;
+    padding: 20px;
+  }
+
+  .overall-num {
+    font-family: var(--sans);
+    font-size: 72px;
+    font-weight: 800;
+    line-height: 1;
+    transition: color 0.5s;
+  }
+
+  .overall-label {
+    font-size: 11px;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    color: var(--text2);
+    margin-top: 6px;
+  }
+
+  .answer-scores-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .answer-score-item {
+    background: var(--bg3);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 12px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .answer-score-q {
+    font-size: 12px;
+    color: var(--text);
+    line-height: 1.5;
+  }
+
+  .answer-score-meta {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .answer-score-pill {
+    font-size: 10px;
+    padding: 2px 8px;
+    border-radius: 2px;
+    border: 1px solid var(--border2);
+    color: var(--text2);
+  }
+
+  .btn-new-session {
+    background: var(--accent);
+    color: #000;
+    border: none;
+    border-radius: 4px;
+    padding: 14px 32px;
+    font-family: var(--sans);
+    font-size: 15px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background 0.2s;
+    align-self: center;
+  }
+  .btn-new-session:hover { background: #33eeff; }
+
+  /* ── Loading overlay ──────────────────────────────────────────────────────── */
+  .loading-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(10,12,16,0.85);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 16px;
+    z-index: 999;
+    display: none;
+  }
+  .loading-overlay.visible { display: flex; }
+
+  .spinner {
+    width: 36px; height: 36px;
+    border: 2px solid var(--border2);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .loading-text {
+    font-size: 13px;
+    color: var(--text2);
+    letter-spacing: 0.5px;
+  }
+
+  /* ── Divider ──────────────────────────────────────────────────────────────── */
+  .divider { height: 1px; background: var(--border); }
+</style>
+</head>
+<body>
+
+<!-- ── Loading overlay ──────────────────────────────────────────────────────── -->
+<div class="loading-overlay" id="loading-overlay">
+  <div class="spinner"></div>
+  <div class="loading-text" id="loading-text">Connecting...</div>
+</div>
+
+<!-- ══════════════════════════════════════════════════════════════════════════ -->
+<!-- SCREEN 1 — Setup                                                          -->
+<!-- ══════════════════════════════════════════════════════════════════════════ -->
+<div class="screen active" id="screen-setup">
+  <header>
+    <div class="logo">INTERVIEW<span>AI</span></div>
+    <div class="ws-pill">
+      <div class="ws-dot" id="ws-dot"></div>
+      <span id="ws-label">Disconnected</span>
+    </div>
+  </header>
+
+  <div style="flex:1; display:flex; align-items:center; justify-content:center; padding:40px 20px;">
+    <div class="setup-card">
+      <div>
+        <div class="setup-title">Start <span>Interview</span></div>
+        <div style="font-size:12px; color:var(--text2); margin-top:6px;">
+          Fill in the details below to begin the AI-powered interview session.
+        </div>
+      </div>
+
+      <div class="form-group">
+        <div class="form-label">Candidate Name</div>
+        <input class="form-input" id="candidate-name" type="text"
+               placeholder="e.g. John Smith" value="John Smith">
+      </div>
+
+      <div class="form-group">
+        <div class="form-label">Job Role</div>
+        <input class="form-input" id="job-role" type="text"
+               placeholder="e.g. Python Backend Developer"
+               value="Python Backend Developer">
+      </div>
+
+      <div class="form-row">
+        <div class="form-group">
+          <div class="form-label">Questions</div>
+          <select class="form-select" id="num-questions">
+            <option value="3">3 questions</option>
+            <option value="5" selected>5 questions</option>
+            <option value="7">7 questions</option>
+            <option value="10">10 questions</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <div class="form-label">Difficulty</div>
+          <select class="form-select" id="difficulty">
+            <option value="easy">Easy</option>
+            <option value="medium" selected>Medium</option>
+            <option value="hard">Hard</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="form-row">
+        <div class="form-group">
+          <div class="form-label">Whisper Model</div>
+          <select class="form-select" id="whisper-model">
+            <option value="tiny">Tiny (fastest)</option>
+            <option value="base" selected>Base (balanced)</option>
+            <option value="small">Small (accurate)</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <div class="form-label">Camera</div>
+          <select class="form-select" id="camera-index">
+            <option value="0">Camera 0 (default)</option>
+            <option value="1">Camera 1</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- ── NEW: Mic Device Index ─────────────────────────────────────────── -->
+      <div class="form-group">
+        <div class="form-label">Mic Device Index</div>
+        <input class="form-input" id="mic-device" type="number"
+               value="1" min="0" max="30"
+               placeholder="From test.py output">
+      </div>
+      <!-- ───────────────────────────────────────────────────────────────────── -->
+
+      <button class="btn-start-session" id="btn-start" onclick="startSession()">
+        Begin Interview Session
+      </button>
+
+      <div style="font-size:11px; color:var(--text3); text-align:center; line-height:1.6;">
+        Make sure your camera and microphone are connected.<br>
+        Backend must be running at <code style="color:var(--accent)">localhost:8000</code>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════════════════════════════════════ -->
+<!-- SCREEN 2 — Interview                                                      -->
+<!-- ══════════════════════════════════════════════════════════════════════════ -->
+<div class="screen" id="screen-interview">
+  <header>
+    <div class="logo">INTERVIEW<span>AI</span></div>
+    <div style="display:flex; align-items:center; gap:16px;">
+      <div style="font-size:11px; color:var(--text2);">
+        Session <span id="session-id-display" style="color:var(--accent);">—</span>
+      </div>
+      <div class="ws-pill">
+        <div class="ws-dot connected"></div>
+        <span>Live</span>
+      </div>
+    </div>
+  </header>
+
+  <div class="interview-grid">
+
+    <!-- Left -->
+    <div class="left-panel">
+
+      <!-- Camera -->
+      <div>
+        <div class="panel-label">Live Feed</div>
+        <div class="camera-wrap">
+          <video id="video-feed" autoplay muted playsinline></video>
+          <div class="cam-overlay">
+            <div class="corner tl"></div>
+            <div class="corner tr"></div>
+            <div class="corner bl"></div>
+            <div class="corner br"></div>
+            <div class="scan"></div>
+            <div id="gaze-dot"></div>
+          </div>
+          <div class="cam-badge" id="proc-ms">— ms</div>
+        </div>
+      </div>
+
+      <!-- Question -->
+      <div class="question-card" id="question-card">
+        <div class="q-meta">
+          <span class="q-counter" id="q-counter">Question 1 of 5</span>
+          <span class="q-category" id="q-category">General</span>
+        </div>
+        <div class="q-text" id="q-text">
+          Waiting for question...
+        </div>
+        <div class="q-timer">
+          <div class="timer-track">
+            <div class="timer-fill" id="timer-fill"></div>
+          </div>
+          <div class="timer-val" id="timer-val">—</div>
+        </div>
+      </div>
+
+      <!-- Transcript -->
+      <div>
+        <div class="panel-label">Live Transcript</div>
+        <div class="transcript-box" id="transcript-box">
+          <span class="transcript-placeholder">
+            Start speaking — transcript will appear here...
+          </span>
+        </div>
+      </div>
+
+      <!-- Controls -->
+      <div class="interview-controls">
+        <button class="btn btn-next" id="btn-next"
+                onclick="nextQuestion()" disabled>
+          Next Question →
+        </button>
+        <button class="btn btn-end" onclick="endSession()">
+          End Session
+        </button>
+      </div>
+
+    </div>
+
+    <!-- Right -->
+    <div class="right-panel">
+
+      <!-- Emotion -->
+      <div>
+        <div class="panel-label">Emotion</div>
+        <div class="emotion-display">
+          <div class="emotion-main">
+            <div class="emotion-name" id="emotion-name">Neutral</div>
+            <div class="emotion-conf" id="emotion-conf">0%</div>
+          </div>
+          <div class="emotion-bars" id="emotion-bars"></div>
+        </div>
+      </div>
+
+      <!-- CV metrics -->
+      <div>
+        <div class="panel-label">Body Language</div>
+        <div class="cv-grid">
+          <div class="cv-card" id="card-gaze">
+            <div class="cv-card-label">Gaze</div>
+            <div class="cv-card-val" id="val-gaze">—</div>
+          </div>
+          <div class="cv-card" id="card-posture">
+            <div class="cv-card-label">Posture</div>
+            <div class="cv-card-val" id="val-posture">—</div>
+          </div>
+          <div class="cv-card" id="card-yaw">
+            <div class="cv-card-label">Yaw</div>
+            <div class="cv-card-val" id="val-yaw">0.0°</div>
+          </div>
+          <div class="cv-card" id="card-pitch">
+            <div class="cv-card-label">Pitch</div>
+            <div class="cv-card-val" id="val-pitch">0.0°</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Vocal -->
+      <div>
+        <div class="panel-label">Vocal Analysis</div>
+        <div class="vocal-grid">
+          <div class="vocal-row">
+            <span class="vocal-label">Speech Rate</span>
+            <span class="vocal-val" id="val-wpm">— WPM</span>
+          </div>
+          <div class="vocal-row">
+            <span class="vocal-label">Pitch</span>
+            <span class="vocal-val" id="val-pitch-hz">— Hz</span>
+          </div>
+          <div class="vocal-row">
+            <span class="vocal-label">Pause Ratio</span>
+            <span class="vocal-val" id="val-pause">—</span>
+          </div>
+          <div class="vocal-row">
+            <span class="vocal-label">Speaking</span>
+            <span class="vocal-val" id="val-speaking">—</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Score history -->
+      <div>
+        <div class="panel-label">Answer Scores</div>
+        <div class="score-history" id="score-history">
+          <div style="font-size:11px; color:var(--text3);">
+            Scores will appear after each answer...
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════════════════════════════════════ -->
+<!-- SCREEN 3 — Report                                                         -->
+<!-- ══════════════════════════════════════════════════════════════════════════ -->
+<div class="screen" id="screen-report">
+  <header>
+    <div class="logo">INTERVIEW<span>AI</span></div>
+    <div style="font-size:11px; color:var(--text2);">Session Report</div>
+  </header>
+
+  <div style="flex:1; overflow-y:auto; padding:32px; display:flex; justify-content:center;">
+    <div class="report-wrap">
+
+      <!-- Header -->
+      <div class="report-header">
+        <div>
+          <div class="report-title" id="report-title">Interview Report</div>
+          <div style="font-size:12px; color:var(--text2); margin-top:4px;"
+               id="report-subtitle">—</div>
+        </div>
+        <div class="recommendation-badge" id="recommendation-badge">—</div>
+      </div>
+
+      <!-- Overall + radar -->
+      <div class="report-grid">
+
+        <!-- Overall score -->
+        <div class="report-card">
+          <div class="report-card-title">Overall Score</div>
+          <div class="overall-score-display">
+            <div class="overall-num" id="overall-num">—</div>
+            <div class="overall-label">out of 100</div>
+          </div>
+        </div>
+
+        <!-- Score breakdown -->
+        <div class="report-card">
+          <div class="report-card-title">Score Breakdown</div>
+          <div class="score-bars" id="score-bars"></div>
+        </div>
+
+        <!-- Summary -->
+        <div class="report-card">
+          <div class="report-card-title">Summary</div>
+          <div class="report-text" id="report-summary">—</div>
+        </div>
+
+        <!-- Strengths + improvements -->
+        <div class="report-card" style="display:flex;flex-direction:column;gap:14px;">
+          <div>
+            <div class="report-card-title">Strengths</div>
+            <div class="report-text" id="report-strengths">—</div>
+          </div>
+          <div class="divider"></div>
+          <div>
+            <div class="report-card-title">Areas to Improve</div>
+            <div class="report-text" id="report-improvements">—</div>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- Radar chart -->
+      <div class="report-card">
+        <div class="report-card-title">Performance Radar</div>
+        <div style="max-width:400px; margin:0 auto;">
+          <canvas id="radar-chart"></canvas>
+        </div>
+      </div>
+
+      <!-- Answer breakdown -->
+      <div class="report-card">
+        <div class="report-card-title">Answer Breakdown</div>
+        <div class="answer-scores-list" id="answer-scores-list"></div>
+      </div>
+
+      <button class="btn-new-session" onclick="newSession()">
+        Start New Session
+      </button>
+
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════════════════════════════════════ -->
+<!-- JavaScript                                                                -->
+<!-- ══════════════════════════════════════════════════════════════════════════ -->
+<script>
+// ── State ──────────────────────────────────────────────────────────────────────
+const state = {
+  ws:            null,
+  sessionId:     null,
+  currentQ:      0,
+  totalQ:        0,
+  timerInterval: null,
+  timerSeconds:  0,
+  transcript:    "",
+  radarChart:    null,
+  cameraStream:  null,
+  frameCapture:  null,   // setInterval handle for frame capture
+};
+
+const EMOTION_COLORS = {
+  happy:    "#00c896",
+  neutral:  "#6b7a8d",
+  angry:    "#ff4757",
+  sad:      "#4a9eff",
+  fear:     "#a78bfa",
+  disgust:  "#f5a623",
+  surprise: "#00e5ff",
+};
+
+// ── Screen management ──────────────────────────────────────────────────────────
+function showScreen(id) {
+  document.querySelectorAll(".screen").forEach(s => s.classList.remove("active"));
+  document.getElementById("screen-" + id).classList.add("active");
+}
+
+function showLoading(text) {
+  document.getElementById("loading-text").textContent = text;
+  document.getElementById("loading-overlay").classList.add("visible");
+}
+
+function hideLoading() {
+  document.getElementById("loading-overlay").classList.remove("visible");
+}
+
+// ── Session start ──────────────────────────────────────────────────────────────
+async function startSession() {
+  const btn = document.getElementById("btn-start");
+  btn.disabled    = true;
+  btn.textContent = "Connecting...";
+
+  // Start camera (browser owns the device — OpenCV never touches it)
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({
+      video: { width: 640, height: 480, facingMode: "user" },
+      audio: false,
+    });
+    document.getElementById("video-feed").srcObject = stream;
+    state.cameraStream = stream;
+  } catch(e) {
+    alert("Camera access denied. Please allow camera access and try again.");
+    btn.disabled    = false;
+    btn.textContent = "Begin Interview Session";
+    return;
+  }
+
+  showLoading("Connecting to backend...");
+
+  const ws = new WebSocket("ws://localhost:8000/ws/session");
+  state.ws = ws;
+
+  ws.onopen = () => {
+    setWsStatus("connected", "Connected");
+    document.getElementById("loading-text").textContent = "Generating questions...";
+
+    // mic_device matches the index found by test.py (device 1 = MME mic)
+    // Change this value if your setup is different
+    const micDevice = parseInt(document.getElementById("mic-device")?.value ?? "1");
+
+    ws.send(JSON.stringify({
+      type: "start",
+      config: {
+        candidate_name: document.getElementById("candidate-name").value || "Candidate",
+        job_role:       document.getElementById("job-role").value || "Software Engineer",
+        num_questions:  parseInt(document.getElementById("num-questions").value),
+        difficulty:     document.getElementById("difficulty").value,
+        whisper_model:  document.getElementById("whisper-model").value,
+        mic_device:     micDevice,
+        // camera_index removed — browser sends frames directly
+      }
+    }));
+  };
+
+  ws.onmessage = (evt) => {
+    // Binary messages should not come from server, only text
+    if (typeof evt.data !== "string") return;
+    const msg = JSON.parse(evt.data);
+    handleEvent(msg);
+  };
+
+  ws.onerror = () => {
+    hideLoading();
+    alert("Cannot connect to backend. Make sure uvicorn is running on port 8000.");
+    btn.disabled    = false;
+    btn.textContent = "Begin Interview Session";
+    setWsStatus("error", "Error");
+  };
+
+  ws.onclose = () => {
+    setWsStatus("", "Disconnected");
+    stopFrameCapture();
+  };
+}
+
+// ── Frame capture — sends canvas JPEG to backend as binary WS message ──────────
+function startFrameCapture() {
+  if (state.frameCapture) return;   // already running
+
+  const video  = document.getElementById("video-feed");
+  const canvas = document.createElement("canvas");
+  canvas.width  = 320;   // downscale — enough for MediaPipe + DeepFace
+  canvas.height = 240;
+  const ctx = canvas.getContext("2d");
+
+  state.frameCapture = setInterval(() => {
+    // Guard: WS must be open, video must be playing
+    if (!state.ws || state.ws.readyState !== WebSocket.OPEN) return;
+    if (!video.videoWidth || video.readyState < 2) return;
+
+    // Draw video frame onto canvas
+    // The video element is CSS-mirrored (transform: scaleX(-1)) for display,
+    // but we draw un-mirrored so the backend gets the real orientation.
+    // The backend applies cv2.flip() to correct for this.
+    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+    // Convert to JPEG blob and send as binary
+    canvas.toBlob(blob => {
+      if (!blob || !state.ws || state.ws.readyState !== WebSocket.OPEN) return;
+      blob.arrayBuffer().then(buf => {
+        try {
+          state.ws.send(buf);
+        } catch(e) {
+          // WS closed mid-send — ignore
+        }
+      });
+    }, "image/jpeg", 0.7);   // 70% quality ≈ 15-25 KB per frame
+
+  }, 200);   // 5 FPS — enough for CV/emotion analysis
+
+  console.log("Frame capture started (5 FPS → backend CV pipeline)");
+}
+
+function stopFrameCapture() {
+  if (state.frameCapture) {
+    clearInterval(state.frameCapture);
+    state.frameCapture = null;
+    console.log("Frame capture stopped");
+  }
+}
+
+// ── Event handler ──────────────────────────────────────────────────────────────
+function handleEvent(msg) {
+  const { type, data } = msg;
+
+  switch(type) {
+
+    case "session_started":
+      state.sessionId = data.session_id;
+      state.totalQ    = data.num_questions;
+      document.getElementById("session-id-display").textContent =
+        data.session_id.slice(0, 8) + "...";
+      hideLoading();
+      showScreen("interview");
+      startFrameCapture();
+      break;
+
+    case "question_ready":
+      state.currentQ   = data.question_index;
+      state.transcript = "";
+      updateQuestion(data);
+      startTimer(data.expected_duration_seconds || 120);
+      document.getElementById("btn-next").disabled = false;
+      clearTranscript();
+      break;
+
+    case "cv_update":
+      updateCV(data);
+      break;
+
+    case "emotion_update":
+      updateEmotion(data);
+      break;
+
+    case "speech_update":
+      updateSpeech(data);
+      break;
+
+    case "answer_scored":
+      addScoreToHistory(data);
+      break;
+
+    case "session_report":
+      stopTimer();
+      stopFrameCapture();
+      stopCamera();          // release camera — green LED goes off
+      showReport(data);
+      break;
+
+    case "session_ended":
+      break;
+
+    case "error":
+      console.error("Session error:", data);
+      break;
+  }
+}
+
+// ── Question display ───────────────────────────────────────────────────────────
+function updateQuestion(data) {
+  document.getElementById("q-counter").textContent =
+    `Question ${data.question_index + 1} of ${data.total_questions}`;
+
+  const cat      = document.getElementById("q-category");
+  cat.textContent = data.category || "general";
+  cat.className   = "q-category " + (data.category || "");
+
+  document.getElementById("q-text").textContent = data.question;
+}
+
+// ── Timer ──────────────────────────────────────────────────────────────────────
+function startTimer(seconds) {
+  stopTimer();
+  state.timerSeconds = seconds;
+  const fill = document.getElementById("timer-fill");
+  const val  = document.getElementById("timer-val");
+
+  fill.style.width = "100%";
+  fill.className   = "timer-fill";
+
+  state.timerInterval = setInterval(() => {
+    state.timerSeconds--;
+    const pct = (state.timerSeconds / seconds) * 100;
+    fill.style.width = pct + "%";
+
+    const m = Math.floor(state.timerSeconds / 60);
+    const s = state.timerSeconds % 60;
+    val.textContent = `${m}:${String(s).padStart(2,"0")}`;
+
+    if (pct < 50) fill.className = "timer-fill warn";
+    if (pct < 20) fill.className = "timer-fill bad";
+    if (state.timerSeconds <= 0) stopTimer();
+  }, 1000);
+}
+
+function stopTimer() {
+  if (state.timerInterval) clearInterval(state.timerInterval);
+}
+
+// ── CV updates ─────────────────────────────────────────────────────────────────
+function updateCV(data) {
+  const g = data.gaze    || {};
+  const p = data.posture || {};
+
+  const dot = document.getElementById("gaze-dot");
+  const cx  = 50 + (g.yaw   || 0) / 25 * 25;
+  const cy  = 50 - (g.pitch || 0) / 20 * 20;
+  dot.style.left = Math.min(90, Math.max(10, cx)) + "%";
+  dot.style.top  = Math.min(90, Math.max(10, cy)) + "%";
+  dot.className  = g.is_looking_at_camera === false ? "off" : "";
+
+  setCard("gaze",
+    g.is_looking_at_camera ? "good" : "bad",
+    g.is_looking_at_camera ? "On camera" : "Off camera"
+  );
+  setCard("posture",
+    p.is_upright ? "good" : "warn",
+    p.is_upright ? "Upright" : "Slouching"
+  );
+  document.getElementById("val-yaw").textContent   = ((g.yaw   || 0).toFixed(1)) + "°";
+  document.getElementById("val-pitch").textContent = ((g.pitch || 0).toFixed(1)) + "°";
+  document.getElementById("proc-ms").textContent   = (data.processing_ms || "—") + " ms";
+}
+
+function setCard(id, cls, text) {
+  document.getElementById("card-" + id).className  = "cv-card " + cls;
+  document.getElementById("val-"  + id).textContent = text;
+}
+
+// ── Emotion updates ────────────────────────────────────────────────────────────
+function updateEmotion(data) {
+  const name = data.dominant_emotion || "neutral";
+  const conf = Math.round((data.confidence || 0) * 100);
+
+  const nameEl      = document.getElementById("emotion-name");
+  nameEl.textContent = name;
+  nameEl.style.color = EMOTION_COLORS[name] || "#fff";
+
+  document.getElementById("emotion-conf").textContent = conf + "%";
+
+  const scores = data.scores || {};
+  const bars   = document.getElementById("emotion-bars");
+  bars.innerHTML = "";
+
+  Object.entries(scores)
+    .sort(([,a],[,b]) => b - a)
+    .slice(0, 5)
+    .forEach(([emotion, score]) => {
+      const pct = Math.round(score);
+      bars.innerHTML += `
+        <div class="emo-bar-row">
+          <span class="emo-bar-label">${emotion}</span>
+          <div class="emo-bar-track">
+            <div class="emo-bar-fill"
+                 style="width:${pct}%;background:${EMOTION_COLORS[emotion]||'#6b7a8d'}">
+            </div>
+          </div>
+          <span class="emo-bar-val">${pct}</span>
+        </div>`;
+    });
+}
+
+// ── Speech updates ─────────────────────────────────────────────────────────────
+function updateSpeech(data) {
+  if (data.transcript) {
+    state.transcript += " " + data.transcript;
+    const box = document.getElementById("transcript-box");
+    box.textContent = state.transcript.trim();
+    box.scrollTop   = box.scrollHeight;
+  }
+
+  const v = data.vocal || {};
+  document.getElementById("val-wpm").textContent =
+    v.speech_rate_wpm ? Math.round(v.speech_rate_wpm) + " WPM" : "— WPM";
+  document.getElementById("val-pitch-hz").textContent =
+    v.pitch_mean_hz ? Math.round(v.pitch_mean_hz) + " Hz" : "— Hz";
+  document.getElementById("val-pause").textContent =
+    v.pause_ratio !== undefined ? (v.pause_ratio * 100).toFixed(0) + "%" : "—";
+  document.getElementById("val-speaking").textContent =
+    data.is_speaking ? "Yes" : "No";
+}
+
+function clearTranscript() {
+  state.transcript = "";
+  document.getElementById("transcript-box").innerHTML =
+    `<span class="transcript-placeholder">Start speaking — transcript will appear here...</span>`;
+}
+
+// ── Score history ──────────────────────────────────────────────────────────────
+function addScoreToHistory(data) {
+  const score   = data.score || {};
+  const overall = score.overall_score || 0;
+  const cls     = overall >= 70 ? "good" : overall >= 50 ? "warn" : "bad";
+
+  const item = document.createElement("div");
+  item.className = "score-item";
+  item.innerHTML = `
+    <span class="score-q">Q${data.question_index + 1}: ${data.question}</span>
+    <span class="score-badge ${cls}">${Math.round(overall)}</span>
+  `;
+
+  const history = document.getElementById("score-history");
+  if (history.querySelector(".text3")) history.innerHTML = "";
+  history.appendChild(item);
+}
+
+// ── Session controls ───────────────────────────────────────────────────────────
+function nextQuestion() {
+  document.getElementById("btn-next").disabled = true;
+  if (state.ws && state.ws.readyState === WebSocket.OPEN) {
+    showLoading("Scoring your answer...");
+    state.ws.send(JSON.stringify({ type: "next_question" }));
+    setTimeout(hideLoading, 3000);
+  }
+}
+
+function endSession() {
+  if (!confirm("End the session now? A partial report will be generated.")) return;
+  stopFrameCapture();
+  stopCamera();          // release camera immediately on end
+  if (state.ws && state.ws.readyState === WebSocket.OPEN) {
+    showLoading("Generating your report...");
+    state.ws.send(JSON.stringify({ type: "end_session" }));
+  }
+}
+
+// ── Report screen ──────────────────────────────────────────────────────────────
+function showReport(data) {
+  hideLoading();
+  const report = data.report        || {};
+  const scores = data.answer_scores || [];
+
+  const candidateName = document.getElementById("candidate-name")?.value || "Candidate";
+  document.getElementById("report-title").textContent = candidateName + "'s Report";
+  document.getElementById("report-subtitle").textContent =
+    document.getElementById("job-role")?.value || "Interview Session";
+
+  const rec      = report.hire_recommendation || "consider";
+  const recBadge = document.getElementById("recommendation-badge");
+  recBadge.textContent = rec.replace("_", " ");
+  recBadge.className   = "recommendation-badge " + rec;
+
+  const overall   = Math.round(report.overall_score || 0);
+  const overallEl = document.getElementById("overall-num");
+  overallEl.textContent = overall;
+  overallEl.style.color = overall >= 70 ? "var(--good)" :
+                          overall >= 50 ? "var(--warn)" : "var(--bad)";
+
+  const barDefs = [
+    { key: "communication_score", label: "Communication" },
+    { key: "confidence_score",    label: "Confidence"    },
+    { key: "engagement_score",    label: "Engagement"    },
+    { key: "eye_contact_score",   label: "Eye Contact"   },
+    { key: "posture_score",       label: "Posture"       },
+  ];
+
+  const barsEl = document.getElementById("score-bars");
+  barsEl.innerHTML = "";
+  barDefs.forEach(({ key, label }) => {
+    const val   = Math.round(report[key] || 0);
+    const color = val >= 70 ? "var(--good)" : val >= 50 ? "var(--warn)" : "var(--bad)";
+    barsEl.innerHTML += `
+      <div class="score-bar-row">
+        <div class="score-bar-header">
+          <span class="score-bar-label">${label}</span>
+          <span class="score-bar-val">${val}</span>
+        </div>
+        <div class="score-bar-track">
+          <div class="score-bar-fill" style="width:${val}%;background:${color}"></div>
+        </div>
+      </div>`;
+  });
+
+  document.getElementById("report-summary").textContent      = report.summary      || "—";
+  document.getElementById("report-strengths").textContent    = report.strengths    || "—";
+  document.getElementById("report-improvements").textContent = report.improvements || "—";
+
+  buildRadarChart(report);
+
+  const listEl = document.getElementById("answer-scores-list");
+  listEl.innerHTML = "";
+  scores.forEach((s, i) => {
+    const os  = Math.round(s.overall_score || 0);
+    const cls = os >= 70 ? "good" : os >= 50 ? "warn" : "bad";
+    listEl.innerHTML += `
+      <div class="answer-score-item">
+        <div class="answer-score-q"><strong>Q${i+1}:</strong> ${s.question || "—"}</div>
+        <div class="answer-score-meta">
+          <span class="answer-score-pill" style="color:var(--${cls})">Overall: ${os}</span>
+          <span class="answer-score-pill">Content: ${Math.round(s.content_score||0)}</span>
+          <span class="answer-score-pill">Confidence: ${Math.round(s.confidence_score||0)}</span>
+          <span class="answer-score-pill">Clarity: ${Math.round(s.clarity_score||0)}</span>
+        </div>
+        ${s.feedback
+          ? `<div style="font-size:11px;color:var(--text2);line-height:1.6;">${s.feedback}</div>`
+          : ""}
+      </div>`;
+  });
+
+  showScreen("report");
+}
+
+function buildRadarChart(report) {
+  if (state.radarChart) state.radarChart.destroy();
+  const ctx = document.getElementById("radar-chart").getContext("2d");
+  state.radarChart = new Chart(ctx, {
+    type: "radar",
+    data: {
+      labels:   ["Communication","Confidence","Engagement","Eye Contact","Posture"],
+      datasets: [{
+        data: [
+          report.communication_score || 0,
+          report.confidence_score    || 0,
+          report.engagement_score    || 0,
+          report.eye_contact_score   || 0,
+          report.posture_score       || 0,
+        ],
+        backgroundColor:  "rgba(0,229,255,0.1)",
+        borderColor:      "#00e5ff",
+        borderWidth:      2,
+        pointBackgroundColor: "#00e5ff",
+        pointRadius:      4,
+      }]
+    },
+    options: {
+      responsive: true,
+      scales: {
+        r: {
+          min: 0, max: 100,
+          ticks: {
+            stepSize: 25, color: "#3d4a5c",
+            backdropColor: "transparent", font: { size: 10 }
+          },
+          grid:        { color: "#1e2530" },
+          angleLines:  { color: "#1e2530" },
+          pointLabels: { color: "#6b7a8d", font: { size: 11 } },
+        }
+      },
+      plugins: { legend: { display: false } }
+    }
+  });
+}
+
+// ── Camera release ─────────────────────────────────────────────────────────────
+function stopCamera() {
+  if (state.cameraStream) {
+    state.cameraStream.getTracks().forEach(t => t.stop());
+    state.cameraStream = null;
+    const video = document.getElementById("video-feed");
+    if (video) video.srcObject = null;
+  }
+}
+
+// ── New session ────────────────────────────────────────────────────────────────
+function newSession() {
+  if (state.ws) state.ws.close();
+  stopCamera();
+  if (state.radarChart)   state.radarChart.destroy();
+  stopTimer();
+  stopFrameCapture();
+  Object.assign(state, {
+    ws: null, sessionId: null, currentQ: 0,
+    totalQ: 0, transcript: "", radarChart: null,
+    cameraStream: null, frameCapture: null,
+  });
+  document.getElementById("btn-start").disabled    = false;
+  document.getElementById("btn-start").textContent = "Begin Interview Session";
+  showScreen("setup");
+}
+
+// ── WS status indicator ────────────────────────────────────────────────────────
+function setWsStatus(cls, label) {
+  document.getElementById("ws-dot").className    = "ws-dot " + cls;
+  document.getElementById("ws-label").textContent = label;
+}
+
+// Heartbeat — keeps connection alive
+setInterval(() => {
+  if (state.ws && state.ws.readyState === WebSocket.OPEN) {
+    state.ws.send(JSON.stringify({ type: "ping" }));
+  }
+}, 15000);
+</script>
+</body>
+</html>
